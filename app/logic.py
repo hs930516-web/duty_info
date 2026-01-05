@@ -20,6 +20,14 @@ def generate_month_schedule(db: Session, start_date: date, days_to_plan: int = 3
         current_date = start_date + timedelta(days=i)
         current_day_officer_ids = set()
         
+    # 그룹별로 "미리 복무한(대타 뛴)" 근무자 ID를 추적하기 위한 집합
+    # {group_id: {officer_id_1, officer_id_2, ...}}
+    future_served_officers = {1: set(), 2: set()}
+
+    for i in range(days_to_plan):
+        current_date = start_date + timedelta(days=i)
+        current_day_officer_ids = set()
+        
         # 주말/공휴일 판단 (0:월, 1:화, ..., 5:토, 6:일)
         is_weekend = current_date.weekday() >= 5  # 토, 일 기준
         
@@ -52,22 +60,44 @@ def generate_month_schedule(db: Session, start_date: date, days_to_plan: int = 3
                         final_officer = secondary
                         # 대타를 투입했으므로 포인터는 업데이트하지 않음 (내일 1순위가 다시 나오도록)
                         should_update_pointer = False
+                        
+                        # [NEW] 대타로 뛴 사람은 나중에 자기 순번 왔을 때 건너뛰어야 함
+                        future_served_officers[group_id].add(secondary.id)
                     else:
                         # 충돌 없음. 1순위 투입
                         final_officer = primary
                         should_update_pointer = True
+                        
+                        # [NEW] 혹시 지금 투입될 사람이 이전에 대타로 뛰었던 사람이라면? 
+                        # (Pointer상 1순위여서 왔는데, 이미 future_served에 있다면?)
+                        # 근데 로직상 '순번 업데이트'를 안하고 대타를 보냈으므로, 
+                        # '원래 순번 주인(A)'이 근무할 때(지금) 포인터가 A로 업데이트됨.
+                        # 그 다음 포인터 검사 시 B(이미 뜀)가 나오면 그때 건너뛰어야 함.
             
             # 3. 배정 및 저장
             if final_officer:
-                # DB 저장
                 new_duty = DutyHistory(date=current_date, officer_id=final_officer.id)
                 db.add(new_duty)
                 
-                # 포인터 업데이트 (필요한 경우만)
                 if should_update_pointer:
                     update_pointer(db, group_id, final_officer, is_weekend)
+                    
+                    # [NEW] 포인터를 방금 업데이트했는데, 그 "다음" 사람이 이미 대타(future_served)로 뛰었는지 확인해서
+                    # 뛰었다면 포인터를 그 사람까지 추가로 전진시켜야 함 (Skip)
+                    while True:
+                        next_candidates = get_next_officers_peek(db, group_id, is_weekend, count=1)
+                        if not next_candidates:
+                            break
+                        next_off = next_candidates[0]
+                        if next_off.id in future_served_officers[group_id]:
+                            # 이 사람은 이미 대타로 뛰었음! 스킵!
+                            print(f"[Skip] {next_off.name} (Group {group_id}) has already served via substitution.")
+                            update_pointer(db, group_id, next_off, is_weekend)
+                            future_served_officers[group_id].remove(next_off.id)
+                        else:
+                            # 다음 사람은 안 뛰었으므로 여기서 멈춤
+                            break
                 
-                # 오늘 근무자 목록에 추가 (다음 그룹 배정 시 체크를 위함이 아니라, 내일 체크를 위함)
                 current_day_officer_ids.add(final_officer.id)
 
         # 하루치 배정이 끝나면 commit
