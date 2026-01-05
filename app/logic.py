@@ -10,46 +10,71 @@ def generate_month_schedule(db: Session, start_date: date, days_to_plan: int = 3
     # 기존에 저장된 해당 기간의 스케줄이 있다면 삭제할지, 혹은 건너뛸지 결정해야 합니다.
     # 여기서는 안전하게 '새로 편성'하는 로직으로 작성합니다.
 
+    previous_day_officer_ids = set()
+    
+    # 로직 시작 전, 만약 start_date 이전 날짜(어제)의 기록이 있다면 가져와서 previous_day_officer_ids 초기화
+    # (연속성을 위해 필요하지만, 일단 현재 로직에서는 days_to_plan 루프 내에서의 연속성만 보장해도 충분할 수 있음)
+    # 필요하다면 DB에서 조회하는 코드를 추가할 수 있습니다.
+    
     for i in range(days_to_plan):
         current_date = start_date + timedelta(days=i)
+        current_day_officer_ids = set()
         
         # 주말/공휴일 판단 (0:월, 1:화, ..., 5:토, 6:일)
         is_weekend = current_date.weekday() >= 5  # 토, 일 기준
         
-        # 1. 당직사령 배정 (Group ID: 1)
-        commander = None
-        if i == 0 and first_officers and 1 in first_officers:
-            officer_id = first_officers[1]
-            commander = db.query(Officer).filter(Officer.id == officer_id).first()
-            if commander:
-                # 포인터 강제 업데이트
-                update_pointer(db, group_id=1, officer=commander, is_weekend=is_weekend)
-        
-        if not commander:
-            commander = get_next_officer_by_order(db, group_id=1, is_weekend=is_weekend)
+        # 각 그룹별 처리 (1: 당직사령, 2: 당직사관)
+        for group_id in [1, 2]:
+            final_officer = None
+            should_update_pointer = True
+
+            # 1. 수동 지정 확인 (첫날만)
+            if i == 0 and first_officers and group_id in first_officers:
+                officer_id = first_officers[group_id]
+                final_officer = db.query(Officer).filter(Officer.id == officer_id).first()
+                # 수동 지정 시 포인터 강제 업데이트
+                if final_officer:
+                    update_pointer(db, group_id, final_officer, is_weekend)
+                    should_update_pointer = False # 이미 업데이트 했으므로 아래에서 중복 업데이트 방지
+
+            # 2. 자동 배정
+            if not final_officer:
+                # 다음 순번 후보자 2명을 미리 조회 (DB 변경 없음)
+                candidates = get_next_officers_peek(db, group_id, is_weekend, count=2)
+                
+                if candidates:
+                    primary = candidates[0]
+                    secondary = candidates[1] if len(candidates) > 1 else primary
+                    
+                    # 충돌 검사: 1순위 후보가 어제 근무했는지?
+                    if primary.id in previous_day_officer_ids:
+                        # 충돌 발생! 대타(2순위) 투입
+                        final_officer = secondary
+                        # 대타를 투입했으므로 포인터는 업데이트하지 않음 (내일 1순위가 다시 나오도록)
+                        should_update_pointer = False
+                    else:
+                        # 충돌 없음. 1순위 투입
+                        final_officer = primary
+                        should_update_pointer = True
             
-        if commander:
-            new_duty_1 = DutyHistory(date=current_date, officer_id=commander.id)
-            db.add(new_duty_1)
+            # 3. 배정 및 저장
+            if final_officer:
+                # DB 저장
+                new_duty = DutyHistory(date=current_date, officer_id=final_officer.id)
+                db.add(new_duty)
+                
+                # 포인터 업데이트 (필요한 경우만)
+                if should_update_pointer:
+                    update_pointer(db, group_id, final_officer, is_weekend)
+                
+                # 오늘 근무자 목록에 추가 (다음 그룹 배정 시 체크를 위함이 아니라, 내일 체크를 위함)
+                current_day_officer_ids.add(final_officer.id)
 
-        # 2. 당직사관 배정 (Group ID: 2)
-        officer_in_charge = None
-        if i == 0 and first_officers and 2 in first_officers:
-            officer_id = first_officers[2]
-            officer_in_charge = db.query(Officer).filter(Officer.id == officer_id).first()
-            if officer_in_charge:
-                # 포인터 강제 업데이트
-                update_pointer(db, group_id=2, officer=officer_in_charge, is_weekend=is_weekend)
-
-        if not officer_in_charge:
-            officer_in_charge = get_next_officer_by_order(db, group_id=2, is_weekend=is_weekend)
-            
-        if officer_in_charge:
-            new_duty_2 = DutyHistory(date=current_date, officer_id=officer_in_charge.id)
-            db.add(new_duty_2)
-
-        # 하루치 배정이 끝나면 포인터 상태를 확정하기 위해 commit
+        # 하루치 배정이 끝나면 commit
         db.commit()
+        
+        # 어제 근무자 목록 갱신
+        previous_day_officer_ids = current_day_officer_ids
 
     return {"status": "success", "message": f"{days_to_plan}일간의 당직 편성이 완료되었습니다."}
 
@@ -61,43 +86,55 @@ def delete_existing_schedule(db: Session, start_date: date, end_date: date):
     db.commit() 
 
 
-def get_next_officer_by_order(db: Session, group_id: int, is_weekend: bool):
-    # 1. 현재 어디까지 순번이 돌았는지 확인
+def get_next_officers_peek(db: Session, group_id: int, is_weekend: bool, count: int = 2):
+    """
+    DB 상태를 변경하지 않고, 다음 순번의 근무자들을 미리 조회합니다.
+    """
+    # 1. 현재 포인터 확인
     pointer = db.query(DutyPointer).filter(DutyPointer.group_id == group_id).first()
-    if not pointer:
-        pointer = DutyPointer(group_id=group_id)
-        db.add(pointer)
-        db.commit()
-
-    last_order = pointer.last_weekend_order if is_weekend else pointer.last_weekday_order
+    last_order = 0
+    if pointer:
+        last_order = pointer.last_weekend_order if is_weekend else pointer.last_weekday_order
     
-    # 2. 다음 순번의 근무자 찾기 (현재 순번보다 큰 숫자 중 가장 작은 숫자)
-    if is_weekend:
-        next_officer = db.query(Officer).filter(
-            Officer.group_id == group_id,
-            Officer.weekend_order > last_order
-        ).order_by(Officer.weekend_order.asc()).first()
+    # 2. 전체 근무자 조회 (정렬)
+    order_col = Officer.weekend_order if is_weekend else Officer.weekday_order
+    
+    officers = db.query(Officer).filter(
+        Officer.group_id == group_id,
+        order_col != None
+    ).order_by(order_col.asc()).all()
+    
+    if not officers:
+        return []
         
-        # 만약 다음 순번이 없다면 (사이클 끝), 다시 1번부터 찾기
-        if not next_officer:
-            next_officer = db.query(Officer).filter(Officer.group_id == group_id)\
-                             .order_by(Officer.weekend_order.asc()).first()
+    # 3. 다음 순번 찾기 (Circular Search)
+    sorted_officers = officers # 이미 DB에서 정렬됨
+    
+    # 시작 인덱스 찾기: last_order보다 큰 첫 번째 사람
+    start_index = 0
+    for i, off in enumerate(sorted_officers):
+        val = off.weekend_order if is_weekend else off.weekday_order
+        if val > last_order:
+            start_index = i
+            break
+    # 만약 last_order보다 큰 사람이 없으면 인덱스 0부터 시작 (Wrap around)
+            
+    result = []
+    current_idx = start_index
+    for _ in range(count):
+        result.append(sorted_officers[current_idx])
+        current_idx = (current_idx + 1) % len(sorted_officers)
         
-        # 포인터 업데이트
-        pointer.last_weekend_order = next_officer.weekend_order
-    else:
-        next_officer = db.query(Officer).filter(
-            Officer.group_id == group_id,
-            Officer.weekday_order > last_order
-        ).order_by(Officer.weekday_order.asc()).first()
-        
-        if not next_officer:
-            next_officer = db.query(Officer).filter(Officer.group_id == group_id)\
-                             .order_by(Officer.weekday_order.asc()).first()
-        
-        pointer.last_weekday_order = next_officer.weekday_order
+    return result
 
-    return next_officer
+def get_next_officer_by_order(db: Session, group_id: int, is_weekend: bool):
+    # Backward compatibility wrapper or unused
+    candidates = get_next_officers_peek(db, group_id, is_weekend, count=1)
+    if candidates:
+        officer = candidates[0]
+        update_pointer(db, group_id, officer, is_weekend)
+        return officer
+    return None
 
 def update_pointer(db: Session, group_id: int, officer: Officer, is_weekend: bool):
     """
