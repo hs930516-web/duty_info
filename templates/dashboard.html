@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden">
+    <div class="navy-blue p-6 text-white flex justify-between items-center">
+        <div class="flex items-center space-x-6">
+            <h2 class="text-2xl font-bold">📅 당직 근무 편성 현황</h2>
+            <div class="flex items-center bg-blue-800 rounded-lg p-1 text-lg">
+                <a href="/dashboard?year={{ prev_year }}&month={{ prev_month }}"
+                    class="px-3 py-1 hover:bg-blue-700 rounded">◀</a>
+                <span class="px-4 font-mono">{{ year }}-{{ "%02d"|format(month) }}</span>
+                <a href="/dashboard?year={{ next_year }}&month={{ next_month }}"
+                    class="px-3 py-1 hover:bg-blue-700 rounded">▶</a>
+            </div>
+        </div>
+        <div>
+            <button type="button" onclick="openGenerateModal()"
+                class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-6 rounded-full shadow-md transition transform hover:scale-105">
+                🔄 자동 편성 실행
+            </button>
+
+            <button type="button" onclick="openDeleteModal()"
+                class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-6 rounded-full shadow-md transition transform hover:scale-105">
+                🗑️ 편성 삭제
+            </button>
+        </div>
+    </div>
+
+    <div id="generateModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-2xl w-96 overflow-hidden border-t-4 border-orange-500">
+            <div class="p-6">
+                <h3 class="text-xl font-bold mb-4 text-gray-800">🔄 자동 편성 설정</h3>
+                <form action="/duty/generate" method="post" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">편성 시작일</label>
+                        <input type="date" name="start_date" id="start_date" required
+                            class="w-full border p-2 rounded focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">편성 기간 (일)</label>
+                        <input type="number" name="days" value="31" min="1" max="90" required
+                            class="w-full border p-2 rounded focus:ring-2 focus:ring-orange-500 outline-none">
+                        <p class="text-[11px] text-gray-400 mt-1">* 최대 90일까지 한 번에 편성 가능합니다.</p>
+                    </div>
+
+                    <div class="border-t pt-4 space-y-3">
+                        <p class="text-sm font-bold text-gray-700">📍 시작 근무자 지정 (선택)</p>
+                        <div>
+                            <label class="block text-[11px] text-blue-600 font-bold mb-1">⚓ 당직사령 시작자</label>
+                            <select name="commander_start_id"
+                                class="w-full border p-2 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">기존 순번 기준 (자동)</option>
+                                {% for officer in officers if officer.group_id == 1 %}
+                                <option value="{{ officer.id }}">{{ officer.rank }} {{ officer.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-green-600 font-bold mb-1">⚔️ 당직사관 시작자</label>
+                            <select name="officer_start_id"
+                                class="w-full border p-2 rounded text-sm focus:ring-2 focus:ring-green-500 outline-none">
+                                <option value="">기존 순번 기준 (자동)</option>
+                                {% for officer in officers if officer.group_id == 2 %}
+                                <option value="{{ officer.id }}">{{ officer.rank }} {{ officer.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <p class="text-[10px] text-gray-400">※ 지정한 근무자가 첫날에 배정되며, 이후 순번이 업데이트됩니다.</p>
+                    </div>
+
+                    <div class="flex justify-end space-x-3 mt-6">
+                        <button type="button" onclick="closeGenerateModal()"
+                            class="bg-gray-100 text-gray-700 px-4 py-2 rounded font-bold hover:bg-gray-200 transition">취소</button>
+                        <button type="submit"
+                            class="bg-orange-500 text-white px-4 py-2 rounded font-bold hover:bg-orange-600 shadow-lg transition">편성
+                            시작</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="deleteScheduleModal"
+        class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-2xl w-96 overflow-hidden border-t-4 border-red-600">
+            <div class="p-6">
+                <h3 class="text-xl font-bold mb-2 text-gray-800">🗑️ 당직 편성 삭제</h3>
+                <p class="text-xs text-gray-500 mb-4">선택한 기간의 당직 기록이 모두 삭제됩니다.</p>
+                <form action="/duty/delete" method="post" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">삭제 시작일</label>
+                        <input type="date" name="start_date" id="delete_start_date" required
+                            class="w-full border p-2 rounded focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">삭제 종료일</label>
+                        <input type="date" name="end_date" id="delete_end_date" required
+                            class="w-full border p-2 rounded focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div class="bg-red-50 p-3 rounded text-[11px] text-red-700">
+                        ⚠️ 삭제된 데이터는 복구할 수 없습니다. 신중하게 결정하세요.
+                    </div>
+                    <div class="flex justify-end space-x-3 mt-6">
+                        <button type="button" onclick="closeDeleteModal()"
+                            class="bg-gray-100 text-gray-700 px-4 py-2 rounded font-bold hover:bg-gray-200 transition">취소</button>
+                        <button type="submit"
+                            class="bg-red-600 text-white px-4 py-2 rounded font-bold hover:bg-red-700 shadow-lg transition">삭제
+                            확정</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+
+
+    <div class="overflow-x-auto">
+        <table class="w-full border-collapse text-sm text-center">
+            <thead>
+                <tr class="bg-slate-100 text-gray-600 border-b">
+                    <th class="p-3 border-r sticky left-0 bg-slate-100 z-10">순번</th>
+                    <th class="p-3 border-r sticky left-[32px] bg-slate-100 z-10">그룹</th>
+                    <th class="p-3 border-r sticky left-[64px] bg-slate-100 z-10">계급</th>
+                    <th class="p-3 border-r sticky left-[96px] bg-slate-100 z-10">이름</th>
+                    {% for day in days %}
+                    {# day가 date 객체이므로 .weekday() 사용 가능 (0=월, 5=토, 6=일) #}
+                    {% set dow = day.weekday() %}
+
+                    {% if dow == 5 %}
+                    <th class="p-2 border-r min-w-[40px] text-blue-600 bg-blue-50">{{ day.day }}</th>
+                    {% elif dow == 6 %}
+                    <th class="p-2 border-r min-w-[40px] text-red-600 bg-red-50">{{ day.day }}</th>
+                    {% else %}
+                    <th class="p-2 border-r min-w-[40px] text-gray-700">{{ day.day }}</th>
+                    {% endif %}
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {# 당직사령 섹션 #}
+                <tr class="bg-blue-50/50 font-bold text-left">
+                    <td colspan="{{ days|length + 4 }}" class="p-2 pl-4 text-blue-900 border-b">⚓ 당직사령 (Commander)</td>
+                </tr>
+                {% for officer in officers if officer.group_id == 1 %}
+                <tr class="border-b hover:bg-gray-50">
+                    <td class="p-2 border-r sticky left-0 bg-white">{{ loop.index }}</td>
+                    <td class="p-2 border-r sticky left-[32px] bg-white">사령</td>
+                    <td class="p-2 border-r sticky left-[64px] bg-white">{{ officer.rank }}</td>
+                    <td class="p-2 border-r sticky left-[96px] bg-white font-bold">{{ officer.name }}</td>
+                    {% for day in days %}
+                    <td class="p-2 border-r cursor-pointer hover:bg-yellow-100 transition-colors duty-cell" {% set
+                        current_date="%d-%02d-%02d" |format(year, month, day.day) %}
+                        onclick="toggleDuty(this, '{{ officer.id }}', '{{ current_date }}')"
+                        data-officer-id="{{ officer.id }}" data-date="{{ current_date }}">
+                        {% if (day.day|string + '-' + officer.id|string) in duty_map %}
+                        <span class="duty-mark">⚓</span>
+                        <script> document.currentScript.parentElement.classList.add('active'); </script>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+
+                {# 당직사관 섹션 #}
+                <tr class="bg-green-50/50 font-bold text-left">
+                    <td colspan="{{ days|length + 4 }}" class="p-2 pl-4 text-green-900 border-b">⚔️ 당직사관 (Duty Officer)
+                    </td>
+                </tr>
+                {% for officer in officers if officer.group_id == 2 %}
+                <tr class="border-b hover:bg-gray-50">
+                    <td class="p-2 border-r sticky left-0 bg-white">{{ loop.index }}</td>
+                    <td class="p-2 border-r sticky left-[32px] bg-white">사관</td>
+                    <td class="p-2 border-r sticky left-[64px] bg-white">{{ officer.rank }}</td>
+                    <td class="p-2 border-r sticky left-[96px] bg-white font-bold">{{ officer.name }}</td>
+                    {% for day in days %}
+                    <td class="p-2 border-r cursor-pointer hover:bg-yellow-100 transition-colors duty-cell" {% set
+                        current_date="%d-%02d-%02d" |format(year, month, day.day) %}
+                        onclick="toggleDuty(this, '{{ officer.id }}', '{{ current_date }}')"
+                        data-officer-id="{{ officer.id }}" data-date="{{ current_date }}">
+                        {% if (day.day|string + '-' + officer.id|string) in duty_map %}
+                        <span class="duty-mark">⚓</span>
+                        <script> document.currentScript.parentElement.classList.add('active'); </script>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+    /* 당직이 배정된 셀의 배경색 */
+    .duty-cell.active {
+        background-color: #00234E !important;
+        color: white;
+    }
+
+    /* 테이블 내의 모든 셀 텍스트가 한 줄로 나오게 강제 */
+    th,
+    td {
+        white-space: nowrap;
+    }
+
+    /* 당직 마크 스타일 유지 */
+    .duty-mark {
+        font-size: 1rem;
+        width: 100%;
+        text-align: center;
+    }
+
+    .saturday {
+        color: blue;
+    }
+
+    .sunday {
+        color: red;
+    }
+</style>
+
+<script>
+    // --- 토글함수 ---
+    async function toggleDuty(element, officerId, dateStr) {
+        const formData = new FormData();
+        formData.append('officer_id', officerId);
+        formData.append('date_str', dateStr);
+
+        try {
+            const response = await fetch('/duty/toggle', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+
+            if (data.status === 'added') {
+                // 서버에 추가됨 -> 화면에 ⚓ 표시 및 색상 변경
+                element.innerHTML = '<span class="duty-mark">⚓</span>';
+                element.classList.add('active');
+            } else if (data.status === 'removed') {
+                // 서버에서 삭제됨 -> 화면에서 제거
+                element.innerHTML = '';
+                element.classList.remove('active');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+            alert('당직 변경 중 오류가 발생했습니다.');
+        }
+    }
+    // --- 기존 자동 편성 모달 함수 ---
+    function openGenerateModal() {
+        document.getElementById('generateModal').classList.remove('hidden');
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('start_date').value = today;
+    }
+    function closeGenerateModal() {
+        document.getElementById('generateModal').classList.add('hidden');
+    }
+
+    // --- 새로 추가: 삭제 모달 함수 ---
+    function openDeleteModal() {
+        document.getElementById('deleteScheduleModal').classList.remove('hidden');
+        const today = new Date().toISOString().split('T')[0];
+        // 기본값으로 오늘부터 오늘까지 설정
+        document.getElementById('delete_start_date').value = today;
+        document.getElementById('delete_end_date').value = today;
+    }
+
+    function closeDeleteModal() {
+        document.getElementById('deleteScheduleModal').classList.add('hidden');
+    }
+
+    // 배경 클릭 시 모든 모달 닫기 통합
+    window.onclick = function (event) {
+        const genModal = document.getElementById('generateModal');
+        const delModal = document.getElementById('deleteScheduleModal');
+        const editModal = document.getElementById('editModal');
+
+        if (event.target == genModal) closeGenerateModal();
+        if (event.target == delModal) closeDeleteModal();
+        if (event.target == editModal) { // 기존 수정 모달이 있다면 추가
+            editModal.classList.add('hidden');
+        }
+    }
+</script>
+
+
+{% endblock %}

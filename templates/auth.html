@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex justify-center items-center h-[80vh]">
+    <div class="bg-white p-8 rounded-lg shadow-2xl w-96 border-t-4 border-[#00234E]">
+        <h2 class="text-2xl font-bold mb-6 text-center text-[#00234E]">시스템 로그인</h2>
+        
+        <form id="loginForm" class="space-y-4">
+            <div>
+                <label class="block text-sm font-medium mb-1">사용자 ID</label>
+                <input type="text" id="username" name="username" class="w-full border rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none" required>
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-1">비밀번호</label>
+                <input type="password" id="password" name="password" class="w-full border rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none" required>
+            </div>
+            <button type="submit" class="w-full bg-[#00234E] text-white py-2 rounded hover:bg-blue-800 transition">로그인</button>
+        </form>
+
+        <div class="mt-4 text-center">
+            <a href="javascript:void(0)" onclick="openSignupModal()" class="text-sm text-blue-600 hover:underline">회원가입 신청</a>
+        </div>
+    </div>
+</div>
+
+<div id="signupModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+    <div class="bg-white rounded-lg shadow-2xl w-96 overflow-hidden border-t-4 border-green-600">
+        <div class="p-6">
+            <h3 class="text-xl font-bold mb-4 text-gray-800">새 계정 만들기</h3>
+            <form id="signupForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">사용자 ID</label>
+                    <input type="text" name="username" id="signup_username" class="w-full border rounded p-2 outline-none focus:ring-2 focus:ring-green-500" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">비밀번호</label>
+                    <input type="password" name="password" id="signup_password" class="w-full border rounded p-2 outline-none focus:ring-2 focus:ring-green-500" required>
+                </div>
+                <div class="flex justify-end space-x-3 mt-6">
+                    <button type="button" onclick="closeSignupModal()" class="bg-gray-100 px-4 py-2 rounded hover:bg-gray-200">취소</button>
+                    <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">가입하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 모달 열기/닫기 제어
+    function openSignupModal() {
+        document.getElementById('signupModal').classList.remove('hidden');
+    }
+
+    function closeSignupModal() {
+        document.getElementById('signupModal').classList.add('hidden');
+    }
+
+    // 회원가입 fetch 요청
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const username = document.getElementById('signup_username').value;
+        const password = document.getElementById('signup_password').value;
+
+        try {
+            const response = await fetch('/users/signup', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                // Pydantic 모델(schemas.User) 구조에 맞춰 JSON으로 전송
+                body: JSON.stringify({ username, password })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                alert(`회원가입 성공! ${data.이름}님, 로그인 해주세요.`);
+                closeSignupModal();
+                // 가입한 ID를 로그인창에 자동 입력
+                document.getElementById('username').value = username;
+            } else {
+                // 백엔드의 HTTPException(400) 메시지를 그대로 보여줌
+                alert("오류: " + data.detail);
+            }
+        } catch (error) {
+            console.error("Signup error:", error);
+            alert("서버 통신 중 오류가 발생했습니다.");
+        }
+    });
+
+    // 배경 클릭 시 모달 닫기
+    window.onclick = function(event) {
+        const modal = document.getElementById('signupModal');
+        if (event.target == modal) closeSignupModal();
+    }
+  
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault(); // 페이지 새로고침 방지
+
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+
+        // OAuth2PasswordRequestForm은 URLSearchParams(Form-data) 형식을 요구함
+        const formData = new URLSearchParams();
+        formData.append('username', username);
+        formData.append('password', password);
+
+        try {
+            const response = await fetch('/users/login', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                // 1. 받은 JWT 토큰을 로컬 스토리지에 저장
+// localStorage 대신 쿠키에 저장 (유효기간 1일 설정 예시)
+                document.cookie = `access_token=${data.access_token}; path=/; max-age=86400; SameSite=Strict`;
+                
+                alert('로그인 성공!');
+                // 2. 대시보드로 이동
+                window.location.href = '/dashboard';
+            } else {
+                // 백엔드에서 보낸 detail 에러 메시지 출력
+                alert(data.detail || '로그인에 실패했습니다.');
+            }
+        } catch (error) {
+            console.error('로그인 에러:', error);
+            alert('서버와 통신 중 오류가 발생했습니다.');
+        }
+    });
+
+</script>
+{% endblock %}

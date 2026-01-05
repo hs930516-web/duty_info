@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-5xl mx-auto">
+    <div class="flex justify-between items-center mb-8">
+        <h2 class="text-3xl font-bold navy-text">👥 근무자 명단 관리</h2>
+        <span class="text-sm text-gray-500">총 {{ officers|length }}명의 근무자가 등록되어 있습니다.</span>
+    </div>
+
+    <div class="bg-white p-6 rounded-xl shadow-md border mb-8">
+        <h3 class="text-lg font-bold mb-4 text-gray-700">➕ 신규 근무자 등록</h3>
+        <form action="/officers/add" method="post" class="grid grid-cols-1 md:grid-cols-6 gap-6">
+            <select name="group_id" class="border p-2 rounded">
+                <option value="1">당직사령 (영관급)</option>
+                <option value="2">당직사관 (위관급)</option>
+            </select>
+            <input type="text" name="rank" placeholder="계급" required class="border p-2 rounded">
+            <input type="text" name="name" placeholder="성명" required class="border p-2 rounded">        
+            <input type="text" name="weekday_order" placeholder="평일 순번" required class="border p-2 rounded">
+            <input type="text" name="weekend_order" placeholder="주말 순번" required class="border p-2 rounded">
+            <button type="submit" class="navy-blue text-white font-bold py-2 rounded hover:bg-blue-900 transition">등록하기</button>
+        </form>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-md border overflow-hidden">
+        <table class="w-full text-left">
+            <thead class="bg-slate-50 border-b">
+                <tr class="navy-text font-bold">
+                    <th class="p-4 w-16 text-center">No</th>
+                    <th class="p-4">그룹</th>
+                    <th class="p-4">계급</th>
+                    <th class="p-4">성명</th>
+                    <th class="p-4">평일 순번</th>
+                    <th class="p-4">주말 순번</th>
+                    <th class="p-4 text-center">관리</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for officer in officers %}
+                <tr class="border-b hover:bg-gray-50 transition">
+                    <td class="p-4 text-center text-gray-500">{{ loop.index }}</td>
+                    <td class="p-4">
+                        {% if officer.group_id == 1 %}
+                        <span class="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold">당직사령</span>
+                        {% else %}
+                        <span class="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-bold">당직사관</span>
+                        {% endif %}
+                    </td>
+                    <td class="p-4">{{ officer.rank }}</td>
+                    <td class="p-4 font-bold">{{ officer.name }}</td>
+                    <td class="p-4 font-bold">{{ officer.weekday_order }}</td>
+                    <td class="p-4 font-bold">{{ officer.weekend_order }}</td>
+                    <td class="p-4">
+                        <div class="flex justify-center space-x-3">
+                            <button onclick="openEditModal('{{ officer.id }}', '{{ officer.name }}', '{{ officer.rank }}', '{{ officer.weekday_order }}', '{{ officer.weekend_order }}', '{{ officer.group_id }}')" 
+                                    class="text-blue-600 hover:text-blue-800 font-semibold text-sm">수정</button>
+                            
+                            <form action="/officers/delete/{{ officer.id }}" method="get" onsubmit="return confirm('정말 삭제하시겠습니까?');">
+                                <button type="submit" class="text-red-500 hover:text-red-700 font-semibold text-sm">삭제</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="editModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+    <div class="bg-white rounded-xl p-8 w-full max-w-md shadow-2xl">
+        <h3 class="text-xl font-bold mb-6 navy-text">근무자 정보 수정</h3>
+        <form id="editForm" method="post">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">그룹</label>
+                    <select id="editGroupId" name="group_id" class="w-full border p-2 rounded mt-1">
+                        <option value="1">당직사령 (영관급)</option>
+                        <option value="2">당직사관 (위관급)</option>
+                    </select>
+                </div>                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">계급</label>
+                    <input type="text" id="editRank" name="rank" required class="w-full border p-2 rounded mt-1">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">성명</label>
+                    <input type="text" id="editName" name="name" required class="w-full border p-2 rounded mt-1">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">평일순번</label>
+                    <input type="number" id="editWeekdayOrder" name="weekday_order" required class="w-full border p-2 rounded mt-1">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">주말순번</label>
+                    <input type="number" id="editWeekendOrder" name="weekend_order" required class="w-full border p-2 rounded mt-1">
+                </div>
+            </div>
+            <div class="flex justify-end space-x-3 mt-8">
+                <button type="button" onclick="closeEditModal()" class="bg-gray-200 px-4 py-2 rounded font-bold">취소</button>
+                <button type="submit" class="navy-blue text-white px-4 py-2 rounded font-bold">저장하기</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openEditModal(id, name, rank, weekdayOrder, weekendOrder, groupId) {
+        document.getElementById('editModal').classList.remove('hidden');
+        document.getElementById('editForm').action = `/officers/update/${id}`;
+        document.getElementById('editName').value = name;
+        document.getElementById('editWeekdayOrder').value = weekdayOrder;
+        document.getElementById('editWeekendOrder').value = weekendOrder;
+        document.getElementById('editRank').value = rank;
+        document.getElementById('editGroupId').value = groupId;
+    }
+
+    function closeEditModal() {
+        document.getElementById('editModal').classList.add('hidden');
+    }
+</script>
+{% endblock %}

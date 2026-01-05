@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DutyInfo - 해군 당직 관리 시스템</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .navy-blue { background-color: #00234E; } /* 해군 상징색 */
+        .navy-border { border-color: #00234E; }
+        .navy-text { color: #00234E; }
+    </style>
+</head>
+
+<body class="bg-gray-50 text-gray-900">
+    <nav class="navy-blue p-4 text-white shadow-lg">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold tracking-widest uppercase">⚓ DutyInfo System</h1>
+            <a href="/dashboard" class="hover:text-blue-300 px-3 py-1 font-bold">메인화면</a>        
+            <a href="/officers-manage" class="hover:text-blue-300 px-3 py-1 font-bold">근무자 관리</a>                                
+            <a href="" class="hover:text-blue-300 px-3 py-1 font-bold">추가예정1</a>                                
+            <a href="" class="hover:text-blue-300 px-3 py-1 font-bold">추가예정2</a>                                
+            <div class="flex items-center space-x-4">
+            {% if user %}
+                <div class="flex items-center space-x-2 bg-blue-900 px-3 py-1.5 rounded-lg border border-blue-700">
+                    {% if user.role == 'admin' %}
+                    <span class="bg-red-500 text-[10px] uppercase px-1.5 py-0.5 rounded font-black">Admin</span>
+                    {% else %}
+                    <span class="bg-gray-500 text-[10px] uppercase px-1.5 py-0.5 rounded font-black">User</span>
+                    {% endif %}
+                    
+                    <span class="text-sm font-bold">{{ user.username }}님</span>
+                    <span class="text-xs text-blue-300">접속 중</span>
+            </div>
+        </div>
+
+                <script> async function logout() {
+                if (!confirm("로그아웃 하시겠습니까?")) {
+                    return;
+                }
+
+                try {
+                    const response = await fetch('/users/logout', {
+                        method: 'POST', // 백엔드 설정과 맞춤
+                        headers: {
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (response.ok) {
+                        // 로그아웃 성공 시 로그인 페이지로 이동
+                        window.location.href = "/login"; 
+                    } else {
+                        alert("로그아웃 처리 중 오류가 발생했습니다.");
+                    }
+                } catch (error) {
+                    console.error("Logout error:", error);
+                    alert("네트워크 오류가 발생했습니다.");
+                }
+                }</script>
+            <button onclick="logout()" class="text-xs bg-transparent border border-blue-400 px-3 py-1.5 rounded hover:bg-red-600 hover:border-red-600 transition duration-300">
+                로그아웃
+            </button>
+            {% endif %}
+    </nav>
+    
+    <main class="container mx-auto p-6">
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>
