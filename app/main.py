@@ -1,5 +1,6 @@
 # app/main.py (수정)
 from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
 from . import models
 from .database import engine
 from .routers import user as user_router
@@ -54,7 +55,7 @@ async def update_token_expiry(request: Request, call_next):
 
 @app.get("/")
 def read_root():
-    return {"message": "Welcome to the Duty Scheduler API"}
+    return RedirectResponse(url="/login")
 
 # 💡 새로 만든 사용자 라우터를 앱에 포함
 app.include_router(user_router.router)
